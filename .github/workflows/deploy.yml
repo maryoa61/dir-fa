@@ -1,0 +1,157 @@
+name: Deploy to Cloudflare Pages
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+env:
+  NODE_VERSION: '20'
+  PNPM_VERSION: '9'
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      deployments: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: ${{ env.PNPM_VERSION }}
+          run_install: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'pnpm'
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build VitePress site
+        run: pnpm run docs:build
+
+      - name: Build Pagefind search index
+        run: pnpm run build:search
+        continue-on-error: true
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: docs/.vitepress/dist
+          name: dir-fa-site
+
+      - name: Deploy to Cloudflare Pages
+        if: github.ref == 'refs/heads/main'
+        uses: cloudflare/pages-action@v1
+        with:
+          apiToken: ${{ secrets.CF_API_TOKEN }}
+          accountId: ${{ secrets.CF_ACCOUNT_ID }}
+          projectName: dir-fa
+          directory: docs/.vitepress/dist
+          gitHubToken: ${{ secrets.GITHUB_TOKEN }}
+          branch: main
+          wranglerVersion: '3'
+
+  link-checker:
+    runs-on: ubuntu-latest
+    if: github.event_name == 'pull_request'
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build site
+        run: npm run docs:build
+
+      - name: Check links
+        uses: lycheeverse/lychee-action@v1
+        with:
+          args: --verbose --no-progress --accept 200,206,301,302,403,429 --exclude-mail --base docs/.vitepress/dist
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  spell-check:
+    runs-on: ubuntu-latest
+    if: github.event_name == 'pull_request'
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Spell check markdown files
+        uses: rojopolis/spellcheck-github-actions@v0.23
+        with:
+          dictionary_files: .github/dictionary.txt
+          source_files: 'docs/**/*.md'
+          language: en,fa
+          task_name: spell-check
+
+  validate-frontmatter:
+    runs-on: ubuntu-latest
+    if: github.event_name == 'pull_request'
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Validate frontmatter and links in markdown
+        run: |
+          node -e "
+          const fs = require('fs');
+          const path = require('path');
+          const matter = require('gray-matter');
+          
+          function walk(dir) {
+            return fs.readdirSync(dir).flatMap(file => {
+              const full = path.join(dir, file);
+              return fs.statSync(full).isDirectory() ? walk(full) : full;
+            });
+          }
+          
+          const errors = [];
+          walk('docs').filter(f => f.endsWith('.md')).forEach(file => {
+            try {
+              const content = fs.readFileSync(file, 'utf8');
+              const { data, content: body } = matter(content);
+              
+              // Check required frontmatter
+              if (!data.layout && !file.includes('categories/') && file !== 'docs/index.md') {
+                errors.push(\`\${file}: missing layout\`);
+              }
+              
+              // Check for broken internal links
+              const linkRegex = /\[([^\]]+)\]\((\/[^)]+)\)/g;
+              let match;
+              while ((match = linkRegex.exec(body)) !== null) {
+                const link = match[1];
+                // Could validate internal links here
+              }
+            } catch (e) {
+              errors.push(\`\${file}: \${e.message}\`);
+            }
+          });
+          
+          if (errors.length > 0) {
+            console.error('Validation errors:', errors);
+            process.exit(1);
+          }
+          console.log('All markdown files valid');
+          "

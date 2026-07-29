@@ -9,7 +9,10 @@
     "docs:preview": "vitepress preview docs",
     "build:search": "pagefind --site docs/.vitepress/dist --output-path docs/.vitepress/dist/pagefind",
     "new:category": "node scripts/new-category.js",
-    "new:link": "node scripts/new-link.js"
+    "new:link": "node scripts/new-link.js",
+    "lint:md": "markdownlint docs/**/*.md --config .markdownlint.json",
+    "lint:spell": "cspell docs/**/*.md --gitignore --no-progress",
+    "validate": "npm run lint:md && npm run lint:spell"
   },
   "keywords": ["persian", "directory", "links", "vitepress", "awesome"],
   "author": "",
@@ -19,6 +22,9 @@
     "vue": "^3.4.38",
     "pagefind": "^1.1.0",
     "gray-matter": "^4.0.3",
-    "chokidar": "^3.6.0"
+    "chokidar": "^3.6.0",
+    "commander": "^12.0.0",
+    "markdownlint-cli": "^0.41.0",
+    "cspell": "^8.0.0"
   }
 }
