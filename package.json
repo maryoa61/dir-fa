@@ -1,0 +1,24 @@
+{
+  "name": "dir-fa",
+  "version": "1.0.0",
+  "description": "دایرکتوری لینک‌های فارسی - dir-fa",
+  "type": "module",
+  "scripts": {
+    "docs:dev": "vitepress dev docs",
+    "docs:build": "vitepress build docs",
+    "docs:preview": "vitepress preview docs",
+    "build:search": "pagefind --site docs/.vitepress/dist --output-path docs/.vitepress/dist/pagefind",
+    "new:category": "node scripts/new-category.js",
+    "new:link": "node scripts/new-link.js"
+  },
+  "keywords": ["persian", "directory", "links", "vitepress", "awesome"],
+  "author": "",
+  "license": "MIT",
+  "devDependencies": {
+    "vitepress": "^1.3.4",
+    "vue": "^3.4.38",
+    "pagefind": "^1.1.0",
+    "gray-matter": "^4.0.3",
+    "chokidar": "^3.6.0"
+  }
+}
